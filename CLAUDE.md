@@ -6,7 +6,7 @@ Guidance for working in this repository.
 
 **Patrik's weather daily** — a bilingual (English / Croatian) weather dashboard.
 The entire app is a **single self-contained file**: [weather-dashboard.html](weather-dashboard.html)
-(HTML + CSS + vanilla JS, ~7,000 lines). Current version: **v3.30** (also in the `APPV` JS constant,
+(HTML + CSS + vanilla JS, ~7,500 lines). Current version: **v4.0** (also in the `APPV` JS constant,
 used for the dynamic `document.title` and to tag `wd_last` snapshots — bump `<title>`, the footer and
 `APPV` together, add a `CHANGELOG` entry, and bump `CACHE` in `sw.js`).
 
@@ -47,7 +47,19 @@ label (the label stays for screen readers, visually hidden) and no peek badge. D
 `pk-graph` the highest temperature of the next 24 h (`↑NN°`), `pk-plan` the chosen activity's icon plus its tier dot for today (from `scoreDay`), `pk-map` 🌧️/🗺️. The bar **stays visible on the full-screen Map and Graph views**: `showView()` sets `#tabs.onfs`;
 desktop hides the top tabs there, mobile/mid keep the bar above the map / graph and hide the map's ✕ and the graph's ✕. `setNavH()` (called from `applyResponsive()`, `renderGraph()`, `tlUiApply()` and a `ResizeObserver` on `#tabs`) writes the bottom bar's height, 0 when it is not shown, to the CSS variable `--navh`: the graph view and the Layers panel end at its top edge. A **collapsed graph hides the bar too** (`#tabs.tlimm`, `display:none`). **Tab keyboard (manual activation, WAI-ARIA tabs):** ←/→ (wrapping), Home and End on a focused tab only move focus and the roving `tabindex`; Enter or Space (and a click) open the focused tab; `aria-selected` always sits on the active view's tab (`updateTabs()`), so an arrow press never changes the view.
 
-The ask bar `#askBar` (v3.23, see "Ask about the weather") is the first element of `#dash`, above the alert banner and the tab bar.
+Since v4.0 `#tabs` sits in the header line `#hdrRow` (place, tabs, language, theme) and is hidden until `#dash` shows (CSS `:has`); the desktop page is up to 1240 px wide (`--gut`).
+The order inside `#dash` is `#topRow` (hero + stats, NOW only through `#wrap[data-view]`, set by `showView`), `#alertBox`, `#askBar`, then the views.
+
+### Look (v4.0, "Sky")
+
+- **Sky header.** `#sky` / `#skyCv` lies behind the header and the hero (`--skyh`, measured by `skyRender()`; only the header line on PLAN / Info). The `SKY` banner in the script draws it
+  from data: `skyState()` (minutes to sunrise / sunset on the location clock, low / mid / high cloud, condition, mm, wind, `moonPhAt`), `skyBuild()` (colours from `SKYK`, cloud sprites, drops,
+  stars; rebuilt only when its key changes) and `skyDraw()` (one frame: sky, stars, the sun on its path inside `#sunArc .ax` or the moon, clouds, precipitation, text scrims). It follows the
+  weather, **not** the theme: everything on it is white, and the scrims must keep small text at about 4.5:1. `skyLoop()` animates only while the hero is visible, never with reduced motion.
+- **Palette.** `--page` (page), `--bg` (cards = `BG` of the canvases), `--surf` (insets), `--tp` / `--ts` text, `--bd` control border, `--hl` hairline, `--wc` cloud icons. Coloured words use `tlInk(colour,BG)`.
+- **Type.** `WD` = Barlow Semi Condensed (OFL), embedded as three subset woff2 data URIs (300 digits only, 500, 600): headings, numbers and canvas labels; body text is the system font.
+- **Icons.** `wxSvg(cond,night,size)` draws the condition icons of the hero, the day list and TOMORROW; condition names are `T.condN`. The timeline readout and the now-bar keep emoji.
+- **Selected buttons** carry the class `.on` (`markBtns()` toggles it; no inline paint any more).
 
 Header controls: the location pill (`#locSel`), ONE language toggle (`btn-lang`, `toggleLang()`, shows
 the current language code) and one alternating sun/moon theme icon (`btn-theme`). There is no refresh
@@ -105,7 +117,7 @@ the fetch handler returns early, before the navigation rule, for every same-orig
 intercepted or cached. `tools/make-icons.js` is a dependency-free
 node script (hand-rolled PNG encoder: raw RGBA scanlines → `zlib.deflateSync` → PNG chunks with a
 hand-rolled CRC32) that regenerates the three icon PNGs; `tools/` is excluded from the deployed site via
-`.assetsignore`. **Bump `CACHE` in `sw.js`** (currently `wd-shell-v3.30`) with every release, since the
+`.assetsignore`. **Bump `CACHE` in `sw.js`** (currently `wd-shell-v4.0`) with every release, since the
 shell is the HTML, and whenever the precache list or pinned CDN versions change — the old cache is
 dropped on activate. The SW registers only on `https:` (never on `file://`, and it's a no-op if
 registration fails — the page works identically without it); its status is reported through the same
@@ -121,8 +133,8 @@ Above everything, outside `#dash`, sits `#nowBarW` (a zero-height sticky wrapper
 and Info; see "Ask about the weather").
 
 1. `#cmpNote` — in comparison mode, one line saying what is compared (`T.cmpNote`, `{A}`/`{B}`).
-2. `.toprow` — `#hero` (`renderHero()`: temperature, feels like, low–high, rain % + mm, icon, and the
-   day verdict from `todayVerdict(l)`; two columns when comparing) and `#stats` (`renderStats()`: four
+2. `#topRow.toprow` (first child of `#dash`, on the sky) — `#hero` (`renderHero()`: condition, temperature, feels like, low–high, rain % + mm, the sun's path
+   `#sunArc` with sunrise / day length / sunset, and the day verdict from `todayVerdict(l)`; two columns when comparing) and `#stats` (`renderStats()`: one strip of four
    chips — wind, UV, air quality, pressure; two values with A/B dots when comparing). Each chip is a
    button: `statGo(k)` switches the timeline's wind / UV layer on and scrolls to `#tlSec`, or opens the
    `air` / `bio` group and scrolls to it.
@@ -130,16 +142,14 @@ and Info; see "Ask about the weather").
    - `#tlSec` — the **timeline** (VREMENSKA OS), see the next section. When the data has no hourly rows
      (AI feed) `#tlSec` stays hidden and `render()` adds `.notl` to `#tlRow`, so the story column takes the
      full width.
-   - `#story` (`<aside>`, the **story column**) — `.storyblk` boxes: the daily text block (`#todayLbl`,
-     `#badge`, `#recTxt`: day sentence, traffic-light badge, advice and the grilling line `buildBbqLine()` —
-     the engine's number for today and its best window; when comparing, a `buildVersus()` line and both
-     places' sentences, no badge); `#tomBlk` (the TOMORROW line, `renderTomorrow()`: range, icon, rain %
-     + mm, wind; one row per place when comparing); `#outlookSec` (the one-line outlook sentence `#wkSum`
-     from `buildWkSum(l)`, plus the long-range note `#wkNote` when the forecast runs past 10 days) and
-     `#weekendSec` (WEEKEND PLANS, `#weekendTxt`, `buildWeekendBlock(l)`). Desktop (≥ 1100 px): a 2/3 +
-     1/3 grid — timeline left, `#story` is `display:contents` so its blocks stack in the right third and the
-     weekend table takes the full row below both; `mid`/`mobile`: everything stacks (timeline, then story).
-4. `#wxGrid` (a plain wrapper — charts are full width on foldables too): the four collapsible
+   - `#story` (`<aside>`, always `display:contents`) — `.storyblk` cards: `#todayBlk` (`#todayLbl`, `#badge`, `#recTxt`: day sentence, badge, advice, the grilling line `buildBbqLine()`; when
+     comparing a `buildVersus()` line and both places' sentences) with the TOMORROW line `#tomBlk` (`renderTomorrow()`) inside it; `#outlookSec` (the outlook sentence `#wkSum` from
+     `buildWkSum(l)`, the **day list** `#daysList` and the long-range note `#wkNote`) and `#weekendSec` (`#weekendTxt`, `buildWeekendBlock(l)`). Desktop: timeline and today in the wide
+     column, the outlook in the right one, the weekend across both; `mid`/`mobile`: stacked.
+   - **Day list** (`renderDays()`): one button per forecast day (icon, rain % and mm, low, range bar on a common scale coloured by `dayTempCol`, high; a dot marks the current temperature;
+     two bars when comparing); a tap calls `dayGo(dt)` (timeline cursor on that noon). Phones and tablets show 7 days and `#daysMore` (`DAYSALL`, not saved).
+   - **Weekend rows** are buttons: `planOpen(act,dt)` opens PLAN on that activity and day.
+4. `#wxGrid` (two columns from 700 px, an open group takes the full row): the four collapsible
    `<details class="grp">` groups, **closed by default**, each with a one-line live summary in its header
    (`grpSum-*`): `grp-air` (AQI, PM2.5, PM10 and dominant-pollutant cards via
    `aqiCardHtml()`/`pmCardHtml()`, plus the AIR QUALITY chart `#aqiSec`), `grp-cmp` (today's max with
@@ -488,7 +498,7 @@ as it is written. It is **optional**: nothing else in the app depends on it. The
 - `'none'` — no key and no (or a disabled, or an unreachable) Worker, e.g. `file://` or a plain static host:
   the bar shows the original no-key hint and the "add a key" note.
 
-- **DOM.** `#askBar` (`role=search`) is the first child of `#dash`, above `#alertBox` and `#tabs`: the row
+- **DOM.** `#askBar` (`role=search`) follows `#alertBox` in `#dash` (v4.0: the hint and the example chips show only while it has the class `.open`, set on focus and removed by a tap elsewhere or Esc): the row
   `.askrow` with the input `#askIn` (`maxlength=300`, Enter calls `askKey(ev)` → `askSubmit()`), the send button
   `#askGo` and the key button `#btn-askKey` (🔑, `askKeyGo()`); then the mode hint `#askHint` (always one line,
   see below), the example chips `#askEx` (`.askchip` buttons from `T.askEx`; index 7, the sea question, is skipped for
